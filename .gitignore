@@ -1,0 +1,18 @@
+# Environment / secrets
+.env
+.env.*
+
+# Node
+node_modules/
+dist/
+build/
+coverage/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# OS / logs
+.DS_Store
+*.log

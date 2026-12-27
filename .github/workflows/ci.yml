@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-and-pii-scan:
+    name: secret-and-pii-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check no .env or secret files are tracked
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files | grep -E '(^|/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|credentials\.json|secrets?\.(json|ya?ml|toml))$' | grep -Ev '(^|/)\.env\.(example|sample|template)$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Tracked secret/env files found:"
+            echo "$bad"
+            exit 1
+          fi
+          echo "No tracked .env or secret files."
+      - name: Scan tracked files for high-confidence secret patterns
+        run: |
+          set -euo pipefail
+          # Patterns are assembled at runtime so this workflow file never contains a literal match.
+          p_gh="gh""p_[A-Za-z0-9]{20,}"
+          p_ghpat="github""_pat_[A-Za-z0-9_]{20,}"
+          p_stripe="(sk|rk)""_(live|test)_[A-Za-z0-9]{8,}"
+          p_aws="AKI""A[0-9A-Z]{16}"
+          p_pk="-----BEGIN ([A-Z0-9]+ )?PRIVATE"" KEY-----"
+          pattern="$p_gh|$p_ghpat|$p_stripe|$p_aws|$p_pk"
+          found=0
+          while IFS= read -r -d '' f; do
+            if [ -f "$f" ] && grep -Iq . "$f" 2>/dev/null; then
+              if hits=$(grep -nE "$pattern" "$f"); then
+                echo "::error file=$f::Possible secret detected"
+                echo "$hits" | sed -E 's/:.*/: [redacted match]/'
+                found=1
+              fi
+            fi
+          done < <(git ls-files -z)
+          if [ "$found" -ne 0 ]; then
+            exit 1
+          fi
+          echo "No high-confidence secret patterns found in tracked files."
+
+  build-lint-test:
+    name: build-lint-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify single-source-of-truth files exist
+        run: |
+          set -euo pipefail
+          missing=0
+          for f in DESIGN.md specs/TEMPLATE.md; do
+            if [ ! -s "$f" ]; then
+              echo "::error file=$f::Required source-of-truth file is missing or empty"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] && echo "DESIGN.md and specs/TEMPLATE.md are present."
+          exit "$missing"
+      - name: Detect project type
+        id: detect
+        run: |
+          set -euo pipefail
+          node=false
+          python=false
+          if [ -f package.json ]; then node=true; fi
+          if [ -f pyproject.toml ] || [ -d tests ]; then python=true; fi
+          echo "node=$node" >> "$GITHUB_OUTPUT"
+          echo "python=$python" >> "$GITHUB_OUTPUT"
+          echo "Node project: $node; Python project: $python"
+      - name: Set up Node
+        if: steps.detect.outputs.node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Node install, lint, build, test
+        if: steps.detect.outputs.node == 'true'
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          has_script() { node -e "const s=require('./package.json').scripts||{};process.exit(s[process.argv[1]]?0:1)" "$1"; }
+          for s in lint typecheck build test; do
+            if has_script "$s"; then
+              echo "::group::npm run $s"
+              npm run "$s"
+              echo "::endgroup::"
+            else
+              echo "No '$s' script in package.json; skipping."
+            fi
+          done
+      - name: Set up Python
+        if: steps.detect.outputs.python == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python install and pytest
+        if: steps.detect.outputs.python == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          if [ -f pyproject.toml ]; then pip install -e . || pip install .; fi
+          pip install pytest
+          if [ -d tests ] || ls test_*.py >/dev/null 2>&1; then
+            pytest
+          else
+            echo "No tests directory or test files yet; pytest installed but nothing to run."
+          fi
+      - name: Baseline summary
+        if: steps.detect.outputs.node != 'true' && steps.detect.outputs.python != 'true'
+        run: echo "No application code yet (no package.json, pyproject.toml, or tests/). Source-of-truth check passed; builds, lint, and tests will run automatically once code lands."
