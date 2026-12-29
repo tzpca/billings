@@ -1,35 +1,54 @@
-# Feature Spec: <feature name>
+# <Feature name> — implementation spec
 
-Owned by @Code Planner. Keep each section short and link out rather than duplicating `DESIGN.md`.
+<!-- Template from tzpca/agent-config/templates/SPEC_TEMPLATE.md. Author: @Code Planner. Save as specs/<feature>.md in the project repo. Specs are temporary work orders: archive them to specs/archive/ (or delete them) once the feature PR merges. -->
+
+- **Repository:** `tzpca/<repo>`, base `<branch>` = `<sha>`
+- **Suggested branch:** `feat/<feature>`
+- **Requested by:** <Project Manager> (issue or request link)
+- **Status:** draft | ready for Code | in progress | done
 
 ## 1. Goal & Non-Goals
 
-**Goal:**
+**Goal**
 
-**Non-Goals (explicitly out of scope):**
+- <what this change achieves for the user>
+
+**Non-goals**
+
+- <what this change deliberately does not do>
 
 ## 2. Behavior, Copy & Assets
 
-- Behavior:
-- Copy (`@curator` output, if any):
-- Assets (`@graphic designer` output, if any):
+- **Behaviour:** <user-visible behaviour, states, edge cases, mobile, accessibility, reduced motion / no-JS fallbacks>
+- **Copy:** <exact text, reviewed by @Curator if needed>
+- **Assets:** <images, icons, graphics, reviewed or supplied by @Graphic Designer if needed>
 
 ## 3. Technical Contract
 
-- Files/modules to touch:
-- Interfaces:
-- Storage / schemas:
-- Idempotency:
-- Fallbacks:
+- **Files allowed to change:**
 
-## 4. Testable Acceptance Criteria
+  | File | Change |
+  | --- | --- |
+  | `<path>` | <change> |
 
-- **AC-1:** Given … When … Then …
-- **AC-2:** Given … When … Then …
+- **Files that must stay unchanged:** <list, if relevant>
+- **Interfaces:** <APIs, data formats, events, storage keys, public functions>
+- **Dependencies:** <new libraries and versions, via @Procurement if needed>
+- **Compatibility:** <browsers, devices, existing data or URLs>
+
+## 4. Acceptance Criteria
+
+Each criterion must be checkable as pass or fail from outside the code and tagged with its required verification type: `[unit]`, `[e2e]`, or `[manual-only: <reason>]`. Criteria tagged `[unit]` or `[e2e]` must become permanent tests committed to the repository and run in GitHub Actions CI.
+
+- **AC-1 `[unit | e2e | manual-only]`:** <observable result>
+- **AC-2 `[unit | e2e | manual-only]`:** <observable result>
+- **AC-3 `[unit | e2e | manual-only]`:** <observable result>
+- **AC-N `[ci]`:** No personal information or secrets are introduced in files, output or the deployed site.
 
 ## 5. Guardrails & Release Gate
 
-- Risk tier: Low / High (High = payment flows, billing logic, schema migrations)
-- Required CI checks: `secret-and-pii-scan`, `build-lint-test`
-- Retry cap: 3 `@Code ↔ @Test` fix cycles; cycle 4 escalates to @Code Planner
-- Merge: auto-merge allowed only for Low risk after green CI + @Test QA PASS; High risk requires PM/Tommy sign-off
+- **Guardrails:** <constraints from the Owner or DESIGN.md>
+- **Tests:** unit tests by `@Code`; functional/E2E tests by `@Test`; CI must pass.
+- **Release gate:** merge only after CI pass, `@Code Planner` review and independent QA PASS from `@Test`.
+- **Approval:** <"none beyond the merge gate" or "Owner approval required via the Project Manager because ...">
+- **Retry cap:** 3 fix cycles, then escalate to `@Code Planner`.

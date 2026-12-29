@@ -1,74 +1,62 @@
-# DESIGN.md — Project Billings
+# Project Billings — Design
 
-Living, repo-level system truth. Update this document whenever a pull request changes the architecture.
+**Code and permanent tests are the sole source of truth for what the project does.** This document records the lasting principles, boundaries and constraints of Project Billings. Update it in place only when architecture, module boundaries, constraints or hard-to-reverse decisions change.
 
-## Purpose & Scope
+## Design principles
 
-Project Billings sends and tracks invoices and processes payments.
+- Keep the app lightweight and simple for a single owner to run.
+- Keep core billing logic independent of vendors and infrastructure; prefer serverless hosting.
+- Treat money-changing operations as sensitive: make them correct, repeatable and auditable.
+- Keep UI wording in locale files where applicable, routed through `@curator`.
 
-## Tech Stack & Folder Structure
+## Goals & Non-goals
 
-TBD — owned by @Code Planner in initial architecture spec/PR.
+**Goals**
 
-## Data & API Schemas
+- Provide a single-owner billing and invoicing web app for customers, basic products, one-time emailed invoices and recurring billing.
+- Allow payment processors, storage and email delivery to be replaced without rewriting core billing logic.
 
-TBD — owned by @Code Planner.
+**Non-goals**
 
-## Naming & Coding Conventions
+- Multi-tenant or multi-user accounts.
+- Live payments for now; use the payment sandbox only until the Owner approves otherwise.
 
-- Clean, modular, deterministic code.
-- UI wording lives in locale files where applicable, routed through `@curator`.
-- One reusable test suite is maintained in the repo and run by CI.
+## Architecture & Module Boundaries
 
-## Standing Constraints (Day 1)
+The web UI calls the core billing services. Those services depend only on provider-neutral interfaces:
 
-### Privacy & No-PII
+- **`PaymentProvider`**: invoicing, payments, recurring billing and verified payment events. Provider-specific adapters implement it.
+- **Persistence/repository**: stores the app's own customer and product data, billing records and mappings between app records and external provider IDs.
+- **`EmailProvider`**: delivers billing-related email.
 
-- Never commit real customer names, emails, addresses, phone numbers, or production data.
-- Use synthetic fixtures only.
-- Scrub PII from logs.
+App data flows between the core and its repositories; core services use the payment and email adapters for external interactions, and verified payment events flow back through the core to update stored state.
 
-### Payment & Security Boundaries
+## Hard Constraints & Invariants
 
-- Never commit secrets, API keys, webhook signing secrets, or live card/bank details.
-- Enforce idempotency keys on invoice and payment mutations.
-- Maintain an immutable audit trail for billing state transitions.
-- Verify webhook signatures before processing.
+- **Accessibility:** Core actions must be keyboard accessible, with labelled form controls and readable error messages.
+- **Performance:** No numeric targets yet; avoid unnecessary external calls and keep idle hosting requirements low.
+- **Privacy and security:** No personal information or secrets in the repository, logs or test fixtures; use synthetic fixtures only. Never store card or bank details. Restrict app administration to the authenticated Owner.
+- **Payment integrity:** Enforce idempotency keys on invoice and payment mutations, maintain an immutable audit trail for billing state transitions, and verify webhook signatures before processing.
+- **Stack and dependencies:** Application stack and hosting are not yet chosen. Any choice must preserve the boundaries above. Minimize third-party dependencies.
 
-### Git Identity
+## Testing & CI
 
-- All commits use author `tzpca` and the GitHub noreply email (`370948749+tzpca@users.noreply.github.com`).
+- Unit tests: `tests/unit/` — command to be defined with the stack
+- E2E tests: `tests/e2e/` — command to be defined with the stack
+- Test catalog: `tests/README.md`
+- CI: `.github/workflows/ci.yml`
 
-## v2 Multi-Agent Development Workflow
+## Active Decisions
 
-### Single source of truth
+Only hard-to-reverse architectural choices. When a decision is reversed, mark it `Superseded by D-00N` and move it to the archive below so the active list stays short.
 
-- `DESIGN.md` holds lasting system truth.
-- Per-feature specs live in GitHub Issues or `specs/<feature>.md`, owned by @Code Planner, using the five sections in [specs/TEMPLATE.md](specs/TEMPLATE.md).
+| ID | Date | Decision | Alternatives rejected | Status |
+| --- | --- | --- | --- | --- |
+| D-001 | 2026-12-27 | Start with PayPal Sandbox behind a provider-neutral `PaymentProvider` interface, so Stripe or other providers can be swapped in later. | Direct integration with PayPal APIs: rejected because it would couple core billing logic to one processor. | Active |
 
-### Streamlined handoffs
+<details>
+<summary>Archived decisions</summary>
 
-Pass only the spec/issue link, PR URL, branch/commit SHA, and pass/fail summary.
+No archived decisions.
 
-### Roles & Test Ownership
-
-- **Project Billings (PM):** Single human interface with Tommy; product/UI/UX scope; live rendered review; high-risk release sign-off.
-- **@Code Planner:** Technical design, maintains `DESIGN.md`, writes feature specs and black-box Acceptance Criteria (`AC-1..N`), reviews PRs, and merges after green CI + @Test QA PASS.
-- **@Code:** Implements features, writes **unit tests** alongside code, opens PRs, and gets CI green.
-- **GitHub Actions CI (replaces @Build):** Runs deterministic build, lint/typecheck, unit + regression tests, and secret/PII scan on every PR push. @Build is dropped from the standard loop and is a fallback only.
-- **@Test:** Independent QA; owns **functional, integration, and E2E/UI tests** written from spec ACs (independent of @Code's internals), plus preview/live verification and security/privacy sanity checks in one reusable repo test suite; sends independent QA PASS directly to @Code Planner as the merge gate.
-- **Specialists:** `@curator` (copy/wording) and `@graphic designer` (vector art) connect two-way to PM and @Code Planner; `@Procurement` supports @Code Planner, @Code, @Test, and `@graphic designer`.
-
-### Fast path
-
-Trivial copy/config/small UI edits can go `PM ↔ @Code` directly, still gated by CI.
-
-### 3-retry cap
-
-`@Code ↔ @Test` fix cycles cap at 3; cycle 4 escalates back to @Code Planner.
-
-### Risk-based release gates
-
-- Green CI + @Test QA PASS are required before merge.
-- Auto-merge only for low-risk changes.
-- High-risk changes (payment flows, billing logic, schema migrations) require PM/Tommy sign-off.
+</details>
