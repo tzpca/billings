@@ -9,48 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  secret-and-pii-scan:
-    name: secret-and-pii-scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check no .env or secret files are tracked
-        run: |
-          set -euo pipefail
-          bad=$(git ls-files | grep -E '(^|/)(\.env(\..*)?|.*\.pem|.*\.key|id_rsa.*|id_ed25519.*|credentials\.json|secrets?\.(json|ya?ml|toml))$' | grep -Ev '(^|/)\.env\.(example|sample|template)$' || true)
-          if [ -n "$bad" ]; then
-            echo "::error::Tracked secret/env files found:"
-            echo "$bad"
-            exit 1
-          fi
-          echo "No tracked .env or secret files."
-      - name: Scan tracked files for high-confidence secret patterns
-        run: |
-          set -euo pipefail
-          # Patterns are assembled at runtime so this workflow file never contains a literal match.
-          p_gh="gh""p_[A-Za-z0-9]{20,}"
-          p_ghpat="github""_pat_[A-Za-z0-9_]{20,}"
-          p_stripe="(sk|rk)""_(live|test)_[A-Za-z0-9]{8,}"
-          p_aws="AKI""A[0-9A-Z]{16}"
-          p_pk="-----BEGIN ([A-Z0-9]+ )?PRIVATE"" KEY-----"
-          pattern="$p_gh|$p_ghpat|$p_stripe|$p_aws|$p_pk"
-          found=0
-          while IFS= read -r -d '' f; do
-            if [ -f "$f" ] && grep -Iq . "$f" 2>/dev/null; then
-              if hits=$(grep -nE "$pattern" "$f"); then
-                echo "::error file=$f::Possible secret detected"
-                echo "$hits" | sed -E 's/:.*/: [redacted match]/'
-                found=1
-              fi
-            fi
-          done < <(git ls-files -z)
-          if [ "$found" -ne 0 ]; then
-            exit 1
-          fi
-          echo "No high-confidence secret patterns found in tracked files."
+  guardrails:
+    uses: tzpca/.github/.github/workflows/guardrails.yml@main
 
   build-lint-test:
     name: build-lint-test
+    needs: [guardrails]
+    if: needs.guardrails.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
